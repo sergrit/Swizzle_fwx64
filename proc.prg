@@ -54,34 +54,21 @@ Procedure ClosedAll
 	ClosedAllExe(PNameOpera)
 	ClosedAllExe(PNameHola)
 	ClosedAllExe(PNameUsque)
-	ClosedAllExe(PNameDumb)
+	ClosedAllExe(PNameUltraSurf)
 	ClosedAllExe(PNameTor)
 EndProc
 ****************************************
 Function httping
-Local lpf,lcPing
+Lparameters lexename
+Local lpf,lcPing,lfile
+	lfile=[https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png]
 	lpf=k_drive+"wping.txt"
 	SafeDel(lpf)
-	Do case
-		Case TorMode
-			px.Run([curl --socks5-hostname ]+m->Socs5Adr+[ -L -o wping.txt https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png],DebugMode,1)
-		Case UsqueMode
-			If ArgUsque="1"
-				If fCurl="1"
-					px.Run([curl -x ]+m->AdrUsque+[ -L -o wping.txt https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png],DebugMode,1)
-				Else
-					px.Run([cmd /c "]+k_drive+[wget.exe" -e https_proxy=]+m->AdrUsque+[ -O wping.txt https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png],DebugMode,1)
-				EndIf
-			Else
-				px.Run([curl --socks5-hostname ]+m->AdrUsque+[ -L -o wping.txt https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png],DebugMode,1)
-			EndIf
-		Otherwise
-			If fCurl="1"
-				px.Run([curl -x ]+m->Bindadd+[ -L -o wping.txt https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png],DebugMode,1)
-			Else
-				px.Run([cmd /c "]+k_drive+[wget.exe" -e https_proxy=]+m->Bindadd+[ -O wping.txt https://www.google.com/images/branding/googlelogo/1x/googlelogo_color_272x92dp.png],DebugMode,1)
-			EndIf
-	EndCase
+	If lexename=m->PNameTor .or. (lexename=m->PNameUsque .and. UsquePortType#"1")
+		px.Run([curl --socks5-hostname ]+m->Socks5Adr+[ -L -o wping.txt ]+lfile,DebugMode,1)
+	Else
+		px.Run([curl -x ]+m->HttpAdr+[ -L -o wping.txt ]+lfile,DebugMode,1)
+	EndIf
 	llping=FileSize(lpf)>0
 	SafeDel(lpf)
 	Return llPing
@@ -97,32 +84,22 @@ Function WaitExe
 		If mListApp(lexename)=0 
 			Wait WINDOW "" TIMEOUT 1
 		Else			
-			If fCurl="1"
-				WriteActLog("(*) Used Curl...")
-			Else
-				WriteActLog("(*) Used Wget...")
-				If !File(k_drive+[wget.exe])
-					WriteActLog([(-) Wget.exe file missing...])
-					Wait WINDOW "" TIMEOUT 2
-					Exit
-				EndIf						
-			EndIf
 			stray.TipText="(*) Proxy pinging (1 from 3)..."
 			WriteActLog(stray.TipText)
 			Wait WINDOW "" TIMEOUT 1
-			If httping()
+			If httping(lexename)
 				Exit
 			Else
 				stray.TipText="(*) Proxy pinging (2 from 3)..."
 				WriteActLog(stray.TipText)
 				Wait WINDOW "" TIMEOUT 3
-				If httping()
+				If httping(lexename)
 					Exit
 				Else
 					stray.TipText="(*) Proxy pinging (3 from 3)..."
 					WriteActLog(stray.TipText)
 					Wait WINDOW "" TIMEOUT 5 
-					If httping()
+					If httping(lexename)
 						Exit
 					Else
 						li=5
@@ -140,14 +117,13 @@ Procedure NotRsp
 	stray.TipText="(-) "+lmsg+" is not responding..."
 	WriteActLog(stray.TipText+Chr(13)+Chr(10))
 	Wait WINDOW "" TIMEOUT 2
-	*stray.ShowBalloonTip(Alltrim(stray.TipText),"Proxy inactive:",3,3)
 EndProc
 ****************************************
 Function FromCache
 	Lparameters ltproxy,ltcountry
-	Local lret
-	lret=.f.
-	If !TorMode .and. !UsqueMode
+	Local lret,lfound
+	Store .f. to lret,lfound
+	If ltproxy$"O,H,U"
 		Select proxyvpn
 		Locate for tp=ltproxy .and. Alltrim(country)==Alltrim(ltcountry)
 		If Found()
@@ -156,16 +132,13 @@ Function FromCache
 				stray.TipText = Alltrim(tstr)
 		  		WriteActLog(stray.TipText+Chr(13)+Chr(10))
 		  		Wait WINDOW "" TIMEOUT 2
-			Else
-				RunWget(ltproxy,ltcountry)
+		  		lfound=.t.
 			EndIf
-	  		*stray.ShowBalloonTip(Alltrim(stray.TipText),"Proxy active:",1,3)	
-		Else
-			RunWget(ltproxy,ltcountry)
 		EndIf
-	Else
-		RunWget(ltproxy,ltcountry)
 	EndIf
+	If !lfound
+		GetInfo(ltproxy,ltcountry)
+	EndIf	
 	Return lret	
 EndFunc 
 ****************************************
@@ -206,45 +179,78 @@ EndProc
 Procedure StartRun
 	If File("actlog.log")
 		SafeDel(k_drive+[actlog.log])			
-		ClearActLog()
 	EndIf
+	ClearActLog()
 EndProc
 ****************************************
-Function CoreDumb
+Function CoreUltraSurf
+	Local lret,lini,lport
 	lret=.f.
-	If File(k_drive+PNameDumb)
-		px.Run([cmd /c "]+k_drive+PNameDumb+[" -bind-address ]+Bindadd+[ ]+Argdumb,DebugMode,0)
-		If WaitExe(PNameDumb)<6
-			FromCache("D","")		
-			lret=.t.
-		 EndIf 
+	If File(k_drive+PNameUltraSurf)
+		If File(k_drive+[u.ini])
+			SafeDel(k_drive+[u.ini])
+		EndIf
+		lport=SUBSTR(HttpAdr, AT(":", HttpAdr) + 1)
+		lini=[NoPop                   = true]+Chr(13)+Chr(10)+;
+			 [NoProxy                 = true]+Chr(13)+Chr(10)+;
+			 [Share                   = false]+Chr(13)+Chr(10)+;
+			 [Port                    = ]+lport+Chr(13)+Chr(10)+;
+			 [Proxy                   = false]+Chr(13)+Chr(10)+;
+			 [proxyNoticeAcknowledged = true]+Chr(13)+Chr(10)+;
+			 [ProxyType               = ]+Chr(13)+Chr(10)+;
+			 [ProxyAddr               = ]+Chr(13)+Chr(10)+;
+			 [ProxyPort               = ]+Chr(13)+Chr(10)+;
+			 [ProxyUser               = ]+Chr(13)+Chr(10)+;
+			 [ProxyPass               = ]
+		StrToFile(lini,k_drive+[u.ini])
+		oShell = Createobject("WScript.Shell")
+		oShell.CurrentDirectory=k_drive
+		oShell.Run(PNameUltraSurf,1,0)
+		Declare Integer GetWindow In user32 Integer HWnd, Integer wCmd
+		Declare Integer GetWindowText In user32 Integer HWnd, String @lpString, Integer cch
+		Declare Integer ShowWindow In user32 Integer HWnd, Integer nCmdShow
+		Declare Integer GetTopWindow In user32 Integer HWnd
+		For i = 1 To 10
+			If FindUltraSurfWindow()
+				Exit
+			Endif
+			Wait "" Window Timeout 1
+		Endfor
+		Clear Dlls "GetWindow"
+		Clear Dlls "GetWindowText"
+		Clear Dlls "ShowWindow"
+		Clear Dlls "GetTopWindow"
+		FromCache("S","")		
+		lret=.t.
 	Else
 		WriteActLog([])
-		WriteActLog([(-) Dumb proxy file missing...])
+		WriteActLog([(-) UltraSurf proxy file missing...])
 		Wait WINDOW "" TIMEOUT 2
-	 EndIf
-	 Return lret
+	EndIf
+	Return lret
 EndFunc
 ****************************************
-Function RunDumb
+Function RunUltraSurf
 Lparameters lshowlog
 	Local lret
+	Public PUSVer
+	PUSVer=""
 	lret=.f.
 	If Pcount()>0
 		StartRun()
 	Else
 		WriteActLog([])
 	EndIf	
-	TorMode=.f.
-	UsqueMode=.f.
-	WriteActLog([(+) Dumbproxy is starting...])
+	WriteActLog([(+) UltraSurf is starting...])
 	ClosedAll()
-	If !CoreDumb()
-		If File(k_drive+PNameDumb)
-			NotRsp([Dumbproxy ])
+	If !CoreUltraSurf()
+		If File(k_drive+PNameUltraSurf)
+			NotRsp([UltraSurf ])
 		EndIf	
 	Else
-		LastCheck("-dumb-")
+		If !Empty(PUSVer)
+			LastCheck("-ultrasurf-")
+		EndIf	
 		If SpeedTest="1"	
 			Speedtest()
 		EndIf
@@ -253,13 +259,31 @@ Lparameters lshowlog
 	If Pcount()>0
 		EndActLog()
 	EndIf	
+	Release PUSVer
 	Return lret
 EndFunc
+***********************
+Function FindUltraSurfWindow
+Local HWnd, cTitle
+HWnd = GetTopWindow(0)
+Do While HWnd > 0
+	cTitle = Space(255)
+	=GetWindowText(HWnd, @cTitle, Len(cTitle))
+	cTitle = Alltrim(Chrtran(cTitle, Chr(0), ""))
+	PUSVer=Right(Alltrim(cTitle),5)
+	If "ULTRASURF" $ Upper(cTitle)
+		=ShowWindow(HWnd, 0)
+		Return .T.
+	Endif
+	HWnd = GetWindow(HWnd, 2)
+Enddo
+Return .F.
+Endfunc
 ****************************************
 Function CoreTor
 	lret=.f.
 	If File(Alltrim(Argtor))
-		px.Run([cmd /c "]+Argtor+[" --SocksPort ]+Socs5Adr,DebugMode,0)
+		px.Run([cmd /c "]+Argtor+[" --SocksPort ]+Socks5Adr,DebugMode,0)
 		If WaitExe(PNameTor)<6
 			FromCache("T","")		
 			lret=.t.
@@ -281,8 +305,6 @@ Lparameters lshowlog
 	Else
 		WriteActLog([])
 	EndIf	
-	TorMode=.t.
-	UsqueMode=.f.
 	WriteActLog([(+) Tor proxy is starting...])
 	ClosedAll()
 	If !CoreTor()
@@ -306,7 +328,7 @@ Function CoreOpera
 Lparameters lcountry
 	lret=.f.
 	If File(k_drive+PNameOpera)
-		px.Run([cmd /c "]+k_drive+PNameOpera+[" -bind-address ]+Bindadd+[ -country ]+lcountry+[ ]+ArgOpera,DebugMode,0)
+		px.Run([cmd /c "]+k_drive+PNameOpera+[" -bind-address ]+HttpAdr+[ -country ]+lcountry+[ ]+ArgOpera,DebugMode,0)
 		If WaitExe(PNameOpera)<6
 			FromCache("O",lcountry)		
 			lret=.t.
@@ -328,8 +350,6 @@ Lparameters lcountry, lshowlog
 	Else
 		WriteActLog([])
 	EndIf
-	TorMode=.f.
-	UsqueMode=.f.
 	WriteActLog([(+) Opera proxy is starting...])
 	ClosedAll()
 	If !CoreOpera(lcountry)
@@ -353,7 +373,7 @@ Function CoreHola
 Lparameters lcountry
 	lret=.f.
 	If File(k_drive+PNameHola)
-		px.Run([cmd /c "]+k_drive+PNameHola+[" -bind-address ]+Bindadd+[ -country ]+lcountry+[ ]+ArgHola,DebugMode,0)
+		px.Run([cmd /c "]+k_drive+PNameHola+[" -bind-address ]+HttpAdr+[ -country ]+lcountry+[ ]+ArgHola,DebugMode,0)
 		If WaitExe(PNameHola)<6
 			FromCache("H",lcountry)		
 			lret=.t.
@@ -375,8 +395,6 @@ Lparameters lcountry, lshowlog
 	Else
 		WriteActLog([])
 	EndIf
-	TorMode=.f.
-	UsqueMode=.f.
 	WriteActLog([(+) Hola proxy is starting...])
 	ClosedAll()
 	If !CoreHola(lcountry)
@@ -400,9 +418,14 @@ Function CoreUsque
 	Local lip,lport,lstr
 	lret=.f.
 	If File(k_drive+PNameUsque)
-		lip = SUBSTR(AdrUsque, 1, AT(":", AdrUsque) - 1)
-		lport = SUBSTR(AdrUsque, AT(":", AdrUsque) + 1)
-		lstr = Iif(ArgUsque=[1],[ http-proxy ],[ socks ])+[-b ]+lip+[ -p ]+lport+[ ]+UsqueAdd
+		If UsquePortType=[1]
+			lip = SUBSTR(HttpAdr, 1, AT(":", HttpAdr) - 1)
+			lport = SUBSTR(HttpAdr, AT(":", HttpAdr) + 1)
+		Else
+			lip = SUBSTR(Socks5Adr, 1, AT(":", Socks5Adr) - 1)
+			lport = SUBSTR(Socks5Adr, AT(":", Socks5Adr) + 1)
+		EndIf		
+		lstr = Iif(UsquePortType=[1],[ http-proxy ],[ socks ])+[-b ]+lip+[ -p ]+lport+[ ]+ArgUsque
 		lrun=k_drive+PNameUsque+lstr
 		px.Run(m->lrun,DebugMode,0)
 		If WaitExe(PNameUsque)<6
@@ -426,8 +449,6 @@ Lparameters lshowlog
 	Else
 		WriteActLog([])
 	EndIf
-	TorMode=.f.
-	UsqueMode=.t.
 	If File(k_drive+"config.json")
 		WriteActLog([(+) Usque proxy is starting...])
 		ClosedAll()
@@ -465,17 +486,15 @@ Procedure SAbout
 	If !Empty(lfile)		
 		Public vermas(1)
 		Agetfileversion("vermas",lfile)
-		lstr="Program @2022-2026 by Sergiy Grytsjuk"+Chr(13)+Chr(10)+;
+		lstr="Program @2022-2027 by Sergiy Grytsjuk"+Chr(13)+Chr(10)+;
 		"Version: "+Alltrim(vermas(4))+Chr(13)+Chr(10)+;
 		"Download at: "+LinkSwizzle+Chr(13)+Chr(10)+;
-		""+Chr(13)+Chr(10)+;
-		"Snawoot (Vladislav Yarmak) site: https://github.com/Snawoot"+Chr(13)+Chr(10)+;
 		""+Chr(13)+Chr(10)+;
 		"Opera proxy site: "+LinkOpera+Chr(13)+Chr(10)+;
 		""+Chr(13)+Chr(10)+;
 		"Hola proxy site: "+LinkHola+Chr(13)+Chr(10)+;
 		""+Chr(13)+Chr(10)+;
-		"Dumbproxy site: "+LinkDumb+Chr(13)+Chr(10)+;
+		"Ultra Surf proxy site: "+LinkUltraSurf+Chr(13)+Chr(10)+;
 		""+Chr(13)+Chr(10)+;
 		"Tor Expert Bundle site: "+LinkTor+Chr(13)+Chr(10)+;
 		""+Chr(13)+Chr(10)+;
@@ -526,45 +545,42 @@ Function FileSize
 EndFunc
 *==============================================================================
 Procedure Setsysproxy
-	Lparameters lshowlog
-	If Pcount()>0
+	Lparameters ltproxy,lshowlog
+	If Pcount()>1
 		StartActLog()
 	EndIf
 	lSBA=""
-	If !TorMode 
-		If UsqueMode 
-			If ArgUsque="1"
-				lSBA=AdrUsque
-			EndIf
-		Else 
-			lSBA=Bindadd
-		EndIf
+	If !(ltproxy="T" .or. (ltproxy="U" .and. UsquePortType#"1"))
+		lSBA=HttpAdr
 	EndIf	
 	If !Empty(lSBA)
-		WriteActLog([(+) Set Bind Address as System to: ]+Bindadd+Chr(13)+Chr(10))
+		WriteActLog([(+) Set Http Address as System to: ]+HttpAdr+Chr(13)+Chr(10))
 		px.Run([cmd /c "powershell -command ""$reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; Set-ItemProperty -Path $reg -Name ProxyEnable -Value 1; Set-ItemProperty -Path $reg -Name ProxyServer -Value ']+lSBA+['"""], 0, 1)
+		SetSystemTrue=.t.
 		WriteActLog([(*) Done.])
 	Else
 		WriteActLog([])
 		WriteActLog([(-) Windows does not support SOCKS5 system proxy.])
 	EndIf
 	Wait WINDOW "" timeout 1
-	If Pcount()>0
+	If Pcount()>1
 		EndActLog()
 	EndIf
 EndProc
 *==============================================================================
 Procedure UNsetsysproxy
-	If !TorMode 
-		If !(UsqueMode .and. ArgUsque#"1")
-			StartActLog()
-			WriteActLog([(+) Unset Bind Address as System...]+Chr(13)+Chr(10))
-			px.Run([cmd /c "powershell -command ""$reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; Set-ItemProperty -Path $reg -Name ProxyEnable -Value 0; Remove-ItemProperty -Path $reg -Name ProxyServer -ErrorAction SilentlyContinue"""], 0, 1)
-			WriteActLog([(*) Done.])
-			Wait WINDOW "" timeout 1
-			EndActLog()
-		EndIf
+	Lparameters ltproxy
+	StartActLog()
+	If !(ltproxy="T" .or. (ltproxy="U" .and. UsquePortType#"1"))
+		StartActLog()
+		WriteActLog([(+) Unset Http Address as System...]+Chr(13)+Chr(10))
+		px.Run([cmd /c "powershell -command ""$reg = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings'; Set-ItemProperty -Path $reg -Name ProxyEnable -Value 0; Remove-ItemProperty -Path $reg -Name ProxyServer -ErrorAction SilentlyContinue"""], 0, 1)
+		WriteActLog([(*) Done.])
+		SetSystemTrue=.f.
+		Wait WINDOW "" timeout 1
+		EndActLog()
 	EndIf	
+	EndActLog()
 EndProc
 *==============================================================================
 Procedure SpeedTest
@@ -574,38 +590,16 @@ Procedure SpeedTest
 		StartActLog()
 	EndIf
 	WriteActLog("")
-	If fCurl="1"
-		WriteActLog("(*) Speed testing used curl...")
-	Else
-		If TorMode .or. (UsqueMode .and. ArgUsque#"1")
-			WriteActLog("(*) Speed testing used curl (socks5 port)...")
-		Else
-			WriteActLog("(*) Speed testing used wget...")
-		EndIf		
-	EndIf	
+	WriteActLog("(*) Speed testing...")
 	lstfile=k_drive+[speedtest.tmp]
 	If File(lstfile)
    		SafeDel(lstfile)
 	EndIf
 	lstarttime=Seconds()
-	If fCurl="1"
-		Do case
-			Case TorMode
-				px.Run([curl --socks5-hostname ]+Socs5Adr+[ --max-time 25 -L -o ]+lstfile+[  ]+SpeedFile,DebugMode,1)
-			Case UsqueMode .and. ArgUsque#"1"
-				px.Run([curl --socks5-hostname ]+AdrUsque+[ --max-time 25 -L -o ]+lstfile+[  ]+SpeedFile,DebugMode,1)
-		Otherwise
-				px.Run([curl -x ]+m->Bindadd+[ --max-time 25  -L -o ]+lstfile+[  ]+SpeedFile,DebugMode,1)
-		EndCase	
+	If PActiveProxy="-tor-" .or. (PActiveProxy="-usque" .and. UsquePortType#"1")
+		px.Run([curl --socks5-hostname ]+Socks5Adr+[ --max-time 25 -L -o ]+lstfile+[  ]+SpeedFile,DebugMode,1)
 	Else
-		Do case
-			Case TorMode
-				px.Run([curl --socks5-hostname ]+Socs5Adr+[ --max-time 25 -L -o ]+lstfile+[  ]+SpeedFile,DebugMode,1)
-			Case UsqueMode .and. ArgUsque#"1"
-				px.Run([curl --socks5-hostname ]+AdrUsque+[ --max-time 25 -L -o ]+lstfile+[  ]+SpeedFile,DebugMode,1)
-		Otherwise
-			px.Run([cmd /c "]+k_drive+[wget.exe" -e https_proxy=]+m->Bindadd+[ --read-timeout=25 --timeout=25 --tries=5 -O ]+lstfile+[  ]+SpeedFile,DebugMode,1)
-		EndCase	
+		px.Run([curl -x ]+m->HttpAdr+[ --max-time 25  -L -o ]+lstfile+[  ]+SpeedFile,DebugMode,1)
 	EndIf
 	lendtime=Seconds()
 	If File(lstfile)
@@ -638,39 +632,21 @@ FUNCTION GetDownloadSpeed
     RETURN Alltrim(lcResult)
 ENDFUNC
 *==============================================================================
-Procedure RunWget
+Procedure GetInfo
 	Lparameters ltproxy,ltcountry
-	Local cXML,lxmlfile,lxmldel,CRLF,li,li2,allrow,cString,lresult,lstr,lstr2,lstr3
+	Local cXML,lxmlfile,lxmldel,CRLF,li,li2,allrow,cString,lresult,lstr,lstr2,lstr3,lsiteinfo
 	Local tpp,tdn,tip,tcou
-	lxmlfile=["]+k_drive+[wget.txt"]
-	lxmldel=k_drive+[wget.txt]
+	lxmlfile=["]+k_drive+[curl.txt"]
+	lxmldel=k_drive+[curl.txt]
 	If File(lxmlfile)
    		SafeDel(lxmldel)
 	EndIf
-	* curl -x 127.0.0.1:18080 -L -o curl.txt https://browserleaks.com/ip
-	* curl --socks5-hostname 127.0.0.1:9050 -L -o curl.txt https://browserleaks.com/ip
-	Do case
-		case TorMode
-			px.Run([curl --socks5-hostname ]+m->Socs5Adr+[ -L -o wget.txt https://browserleaks.com/ip],DebugMode,1)
-		case UsqueMode
-			If ArgUsque="1"
-				If fCurl="1"
-					px.Run([curl -x ]+m->AdrUsque+[ -L -o wget.txt https://browserleaks.com/ip],DebugMode,1)
-				Else
-					lstr=[cmd /c "]+k_drive+[wget.exe" -e https_proxy=]+m->AdrUsque+[ -O wget.txt https://browserleaks.com/ip]
-					px.Run(lstr,DebugMode,1)
-				EndIf
-			Else
-				px.Run([curl --socks5-hostname ]+m->AdrUsque+[ -L -o wget.txt https://browserleaks.com/ip],DebugMode,1)
-			EndIf
-		Otherwise
-			If fCurl="1"
-				px.Run([curl -x ]+m->Bindadd+[ -L -o wget.txt https://browserleaks.com/ip],DebugMode,1)
-			Else
-				lstr=[cmd /c "]+k_drive+[wget.exe" -e https_proxy=]+m->Bindadd+[ -O wget.txt https://browserleaks.com/ip]
-				px.Run(lstr,DebugMode,1)
-			EndIf
-	EndCase
+	lsiteinfo=[https://browserleaks.com/ip]
+	If ltproxy="T" .or. (ltproxy="U" .and. UsquePortType#"1")
+		px.Run([curl --socks5-hostname ]+m->Socks5Adr+[ -L -o curl.txt ]+lsiteinfo,DebugMode,1)
+	Else
+		px.Run([curl -x ]+m->HttpAdr+[ -L -o curl.txt ]+lsiteinfo,DebugMode,1)
+	EndIf
 	If File(lxmlfile) .and. FileSize(lxmlfile)>0
 		cXML = FILETOSTR(lxmlfile)
 		CRLF=CHR(13)+CHR(10)
@@ -709,14 +685,19 @@ Procedure RunWget
 		Do case
 			Case ltproxy="O"
 				lresult="(+) Opera proxy is active:"+Chr(13)+Chr(10)+lresult	
+				PActiveProxy="-opera-"
 			Case ltproxy="H"
 				lresult="(+) Hola proxy is active:"+Chr(13)+Chr(10)+lresult	
+				PActiveProxy="-hola-"
 			Case ltproxy="U"
 				lresult="(+) Usque proxy is active:"+Chr(13)+Chr(10)+lresult	
-			Case ltproxy="D"
-				lresult="(+) Dumbproxy is active:"+Chr(13)+Chr(10)+lresult	
+				PActiveProxy="-usque-"
+			Case ltproxy="S"
+				lresult="(+) UltraSurf is active:"+Chr(13)+Chr(10)+lresult	
+				PActiveProxy="-ultrasurf-"
 			Case ltproxy="T"
 				lresult="(+) Tor proxy is active:"+Chr(13)+Chr(10)+lresult	
+				PActiveProxy="-tor-"
 		EndCase 
 		Select proxyvpn
 		Locate for tp=ltproxy .and. Alltrim(country)==Alltrim(ltcountry)
@@ -729,13 +710,13 @@ Procedure RunWget
 			stray.TipText = Alltrim(lresult)
 			WriteActLog(stray.TipText+Chr(13)+Chr(10))
 			Wait WINDOW "" TIMEOUT 2
-	  		*stray.ShowBalloonTip(Alltrim(stray.TipText),"Proxy active:",1,3)	
 	  	Else
-			*stray.ShowBalloonTip("Error: Invalid file to analyze, see wget.inv","No information",3,3)
-			Copy File ((["]+k_drive+[wget.txt"])) to (["]+k_drive+[wget.inv"])
-			WriteActLog("Error: Invalid file to analyze, see wget.inv")
+			Copy File ((["]+k_drive+[curl.txt"])) to (["]+k_drive+[curl.inv"])
+			WriteActLog("Error: Invalid file to analyze, see curl.inv")
 			Wait WINDOW "" TIMEOUT 2
 		EndIf  		
+	Else
+		PActiveProxy=""
 	EndIf
     If File(lxmldel)
    		SafeDel(lxmldel)
@@ -808,10 +789,14 @@ FUNCTION GetCurrentVersion
     lcFile = k_drive+"cver.txt"
     lcVersion = ""
 	If prmTag == "-swizzle-"
-       Public vermas(1)
-		Agetfileversion("vermas",k_drive+"Swizzle64.exe")
-		lcVersion=Alltrim(vermas(4))
-		Release vermas
+		If File(k_drive+[Swizzle64.exe])
+	        Public vermas(1)
+			Agetfileversion("vermas",k_drive+"Swizzle64.exe")
+			lcVersion=Alltrim(vermas(4))
+			Release vermas
+		Else
+			lcVersion=""
+		EndIf
 	Else
 	    lnHandle = FOPEN(lcFile, 0)
 	    IF lnHandle < 0
@@ -841,7 +826,11 @@ Procedure WriteCompare
 	Lparameters prmTag
 	Local lTag
 	lTag=Upper(Substr(prmTag,2,1))+Substr(prmTag,3,Len(prmTag)-3)
-	lg1=GetCurrentVersion(prmTag)
+	If prmTag=="-ultrasurf-"
+		lg1=m->PUSVer
+	Else	
+		lg1=GetCurrentVersion(prmTag)
+	EndIf	
 	lg2=GetIVersion(prmTag)
 	If !Empty(lg1)
 		If !Empty(lg2)
@@ -899,7 +888,6 @@ Local lg1,lg2,lcv
 	WriteCompare("-swizzle-")
 	WriteCompare("-opera-")
 	WriteCompare("-hola-")
-	WriteCompare("-dumb-")
 	WriteCompare("-tor-")
 	WriteCompare("-usque-")
 	If File(k_drive+"cver.txt")
@@ -954,6 +942,22 @@ FUNCTION GetTorVersion
    RETURN lcVersion
 EndFunc
 *========================================================================================================
+FUNCTION GetUltraSurfVersion
+    LPARAMETERS tcFile
+    LOCAL lcHtml, loRegEx, loMatches, lcVersion
+    lcVersion = ""
+    lcHtml = FILETOSTR(tcFile)
+    loRegEx = CREATEOBJECT("VBScript.RegExp")
+    loRegEx.Global = .F.
+    loRegEx.IgnoreCase = .T.
+    loRegEx.Pattern = "File version:\s*</dt><dd>([0-9]+\.[0-9]+)"
+    IF loRegEx.Test(lcHtml)
+        loMatches = loRegEx.Execute(lcHtml)
+        lcVersion = loMatches.Item(0).SubMatches.Item(0)
+    ENDIF
+    RETURN lcVersion
+EndFunc
+*========================================================================================================
 Function GetIVersion
 	Lparameters prmTag
 	Local dlink,lver,lv
@@ -967,40 +971,24 @@ Function GetIVersion
 		Safedel(k_drive+"dproxy.html")
 	EndIf	
 	Do case
-		Case prmTag="-swizzle-"
-			If fCurl="1"
-				px.Run([curl -L -o dproxy.html ]+dlink,DebugMode,1)
-			Else
-				lstr=[cmd /c "]+k_drive+[wget.exe" -O dproxy.html ]+dlink
-				px.Run(lstr,DebugMode,1)
-			EndIf
-		case TorMode
-			px.Run([curl --socks5-hostname ]+m->Socs5Adr+[ -L -o dproxy.html ]+dlink,DebugMode,1)
-		case UsqueMode
-			If ArgUsque="1"
-				If fCurl="1"
-					px.Run([curl -x ]+m->AdrUsque+[ -L -o dproxy.html ]+dlink,DebugMode,1)
-				Else
-					lstr=[cmd /c "]+k_drive+[wget.exe" -e https_proxy=]+m->AdrUsque+[ -O dproxy.html ]+dlink
-					px.Run(lstr,DebugMode,1)
-				EndIf
-			Else
-				px.Run([curl --socks5-hostname ]+m->AdrUsque+[ -L -o dproxy.html ]+dlink,DebugMode,1)
-			EndIf
+		Case prmTag="-swizzle-" .or. Empty(PActiveProxy)
+			px.Run([curl -L -o dproxy.html ]+dlink,DebugMode,1)
 		Otherwise
-			If fCurl="1"
-				px.Run([curl -x ]+m->Bindadd+[ -L -o dproxy.html ]+dlink,DebugMode,1)
+			If PActiveProxy="-tor-" .or. (PActiveProxy="-usque" .and. UsquePortType#"1")
+				px.Run([curl --socks5-hostname ]+m->Socks5Adr+[ -L -o dproxy.html ]+dlink,DebugMode,1)
 			Else
-				lstr=[cmd /c "]+k_drive+[wget.exe" -e https_proxy=]+m->Bindadd+[ -O dproxy.html ]+dlink
-				px.Run(lstr,DebugMode,1)
+				px.Run([curl -x ]+m->HttpAdr+[ -L -o dproxy.html ]+dlink,DebugMode,1)
 			EndIf
 	EndCase
 	If File(k_drive+"dproxy.html") .and. FileSize(k_drive+"dproxy.html")>0
-		If prmTag=="-tor-"
-			lver=GetTorVersion(k_drive+"dproxy.html")
-		Else
-			lver=GetGithubVersion(k_drive+"dproxy.html")
-		EndIf
+		Do case
+			case prmTag=="-tor-"
+				lver=GetTorVersion(k_drive+"dproxy.html")
+			Case prmTag=="-ultrasurf-"
+				lver=GetUltraSurfVersion(k_drive+"dproxy.html")
+			Otherwise
+				lver=GetGithubVersion(k_drive+"dproxy.html")
+		EndCase
 	Else
 		lver=""
 	EndIf

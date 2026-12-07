@@ -101,7 +101,7 @@ DEFINE POPUP shortcut SHORTCUT RELATIVE FROM MROW(),MCOL()
 DEFINE BAR 1 OF shortcut PROMPT "Opera"
 DEFINE BAR 2 OF shortcut PROMPT "Hola"
 DEFINE BAR 3 OF shortcut PROMPT "Usque"
-DEFINE BAR 4 OF shortcut PROMPT "Dumbproxy"
+DEFINE BAR 4 OF shortcut PROMPT "UltraSurf"
 DEFINE BAR 5 OF shortcut PROMPT "Tor Expert Bundle"
 Define Bar 6 OF shortcut prompt "\-" COLOR SCHEME 4
 DEFINE BAR 7 OF shortcut PROMPT "Set as System"
@@ -117,10 +117,10 @@ DEFINE BAR 16 OF shortcut PROMPT "Close Swizzle" picture "delete.ico"
 ON BAR 1 OF shortcut ACTIVATE POPUP opera
 ON BAR 2 OF shortcut ACTIVATE POPUP hola
 ON SELECTION BAR 3 OF shortcut RunUsque("1")
-ON SELECTION BAR 4 OF shortcut RunDumb("1")
+ON SELECTION BAR 4 OF shortcut RunUltraSurf("1")
 ON SELECTION BAR 5 OF shortcut RunTor("1")
-ON SELECTION BAR 7 OF shortcut Setsysproxy("1")
-ON SELECTION BAR 8 OF shortcut UNsetsysproxy()
+ON SELECTION BAR 7 OF shortcut Setsysproxy(Alltrim(Runstart),"1")
+ON SELECTION BAR 8 OF shortcut UNsetsysproxy(Alltrim(Runstart))
 ON SELECTION BAR 9 OF shortcut SpeedTest("1")
 ON SELECTION BAR 10 OF shortcut CheckVersion()
 ON SELECTION BAR 12 OF shortcut StartActLog()
