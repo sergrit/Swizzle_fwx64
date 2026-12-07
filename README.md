@@ -11,6 +11,7 @@ Swizzle can launch and manage the following proxies:
 - Tor Expert Bundle (via SOCKS5);
 - Usque;
 - UltraSurf. 
+
 Switching between proxies is done directly from the tray menu.
 
 System Proxy Mode.
@@ -94,4 +95,4 @@ Version History:
 - 1.3.0 - Windscribe VPN removed, Usque integration, Added checking for updates, stability improvements. 
 - 1.3.1 - Added Download test file, Speed test is now performed using the native procedure, and the legacy speed*.bat files have been removed, Added Additional arguments for Usque.
 - 1.3.2 - Fixed version check, resolved multiple bugs, and optimized algorithms.
-- 1.4.0 - Wget removed, UltraSurf integration, resolved multiple bugs, and optimized algorithms.
+- 1.4.0 - DumbProxy, Wget removed, UltraSurf integration, resolved multiple bugs, and optimized algorithms.
